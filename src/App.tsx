@@ -141,7 +141,7 @@ export function App() {
         <>
           <main
             ref={scrollContainerRef}
-            className="relative z-10 h-[100dvh] w-full overflow-y-auto snap-y snap-mandatory scroll-smooth"
+            className="no-scrollbar relative z-10 h-[100dvh] w-full overflow-y-auto snap-y snap-mandatory scroll-smooth"
           >
             <ParallaxSlide id="hero" scrollContainerRef={scrollContainerRef}>
               <HeroSection

@@ -22,14 +22,9 @@ export const ParallaxSlide: React.FC<ParallaxSlideProps> = ({
     offset: ['start end', 'end start'],
   });
 
-  // Smooth depth parallax as the slide enters, settles at center (0.5), and exits
-  const y = useTransform(scrollYProgress, [0, 0.5, 1], [48, 0, -48]);
-  const scale = useTransform(scrollYProgress, [0, 0.5, 1], [0.955, 1, 0.955]);
-  const opacity = useTransform(
-    scrollYProgress,
-    [0, 0.25, 0.5, 0.75, 1],
-    [0.2, 0.92, 1, 0.92, 0.2]
-  );
+  // Smooth depth parallax (y + subtle scale) while keeping text 100% crisp & opaque
+  const y = useTransform(scrollYProgress, [0, 0.5, 1], [32, 0, -32]);
+  const scale = useTransform(scrollYProgress, [0, 0.5, 1], [0.98, 1, 0.98]);
 
   return (
     <div
@@ -38,7 +33,7 @@ export const ParallaxSlide: React.FC<ParallaxSlideProps> = ({
       className="md:h-[100dvh] md:w-full md:snap-start md:snap-always md:flex md:items-center md:pt-14 md:pb-12 overflow-hidden"
     >
       <motion.div
-        style={reducedMotion ? undefined : { y, scale, opacity }}
+        style={reducedMotion ? undefined : { y, scale }}
         className="w-full will-change-transform"
       >
         {children}
