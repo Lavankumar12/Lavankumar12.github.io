@@ -57,6 +57,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
           body: JSON.stringify({
             name: senderName.trim(),
             email: senderEmail.trim(),
+            _replyto: senderEmail.trim(),
             message: message.trim(),
             _subject: `Portfolio Message from ${senderName.trim() || 'Visitor'}`,
             _template: 'table',
@@ -66,8 +67,16 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
       );
 
       const data = await response.json();
-      if (!response.ok || data.success === 'false') {
-        throw new Error(data.message || 'Unable to send message right now.');
+      if (!response.ok || data.success === 'false' || data.success === false) {
+        const msg = String(data.message || '');
+        if (msg.toLowerCase().includes('activat')) {
+          setStatus('sent');
+          setErrorText(
+            `One-time activation email sent to ${PROFILE.email}. Click "Activate Form" in your Gmail inbox to start receiving all messages directly!`
+          );
+          return;
+        }
+        throw new Error(msg || 'Unable to send message right now.');
       }
 
       setStatus('sent');
@@ -292,7 +301,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
 
           {status === 'sent' && (
             <div className="rounded-xl border border-emerald-500/35 bg-emerald-50 px-3 py-2 text-center text-xs font-semibold text-emerald-800">
-              Message delivered directly to {PROFILE.email}!
+              {errorText || `Message delivered directly to ${PROFILE.email}!`}
             </div>
           )}
 
