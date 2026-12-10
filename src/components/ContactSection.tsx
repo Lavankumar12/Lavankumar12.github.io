@@ -9,6 +9,7 @@ import {
   Send,
   MapPin,
   ArrowUp,
+  Loader2,
 } from 'lucide-react';
 import { PROFILE } from '../data/resume';
 import { MagneticButton } from './MagneticButton';
@@ -24,7 +25,8 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
   const [senderName, setSenderName] = useState('');
   const [senderEmail, setSenderEmail] = useState('');
   const [message, setMessage] = useState('');
-  const [sentNotice, setSentNotice] = useState(false);
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [errorText, setErrorText] = useState('');
 
   const copyValue = async (text: string, field: 'email' | 'phone') => {
     try {
@@ -36,17 +38,51 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
     }
   };
 
-  const handleDispatch = (e: React.FormEvent) => {
+  const handleDispatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    const subject = encodeURIComponent(
-      `Portfolio Inquiry from ${senderName || 'Visitor'}`
-    );
-    const body = encodeURIComponent(
-      `Name: ${senderName}\nEmail: ${senderEmail}\n\nMessage:\n${message}`
-    );
-    window.location.href = `mailto:${PROFILE.email}?subject=${subject}&body=${body}`;
-    setSentNotice(true);
-    window.setTimeout(() => setSentNotice(false), 3500);
+    if (status === 'sending') return;
+
+    setStatus('sending');
+    setErrorText('');
+
+    try {
+      const response = await fetch(
+        `https://formsubmit.co/ajax/${encodeURIComponent(PROFILE.email)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            name: senderName.trim(),
+            email: senderEmail.trim(),
+            message: message.trim(),
+            _subject: `Portfolio Message from ${senderName.trim() || 'Visitor'}`,
+            _template: 'table',
+            _captcha: 'false',
+          }),
+        }
+      );
+
+      const data = await response.json();
+      if (!response.ok || data.success === 'false') {
+        throw new Error(data.message || 'Unable to send message right now.');
+      }
+
+      setStatus('sent');
+      setSenderName('');
+      setSenderEmail('');
+      setMessage('');
+      window.setTimeout(() => setStatus('idle'), 5000);
+    } catch (err) {
+      setStatus('error');
+      setErrorText(
+        err instanceof Error
+          ? err.message
+          : 'Network error. Please email directly.'
+      );
+    }
   };
 
   return (
@@ -170,9 +206,14 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
           onSubmit={handleDispatch}
           className="light-card rounded-2xl p-5 sm:p-6 md:col-span-5 space-y-3"
         >
-          <h3 className="font-display text-lg font-bold text-slate-950">
-            Send a Message
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="font-display text-lg font-bold text-slate-950">
+              Send a Message
+            </h3>
+            <span className="rounded-full bg-[#42EAFF]/25 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-slate-800">
+              Direct to Inbox
+            </span>
+          </div>
 
           <div>
             <label
@@ -185,10 +226,11 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
               id="contact-name"
               type="text"
               required
+              disabled={status === 'sending'}
               value={senderName}
               onChange={(e) => setSenderName(e.target.value)}
               placeholder="Your name"
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-[#4272FF] focus:bg-white focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-[#4272FF] focus:bg-white focus:outline-none disabled:opacity-60"
             />
           </div>
 
@@ -203,10 +245,11 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
               id="contact-email"
               type="email"
               required
+              disabled={status === 'sending'}
               value={senderEmail}
               onChange={(e) => setSenderEmail(e.target.value)}
               placeholder="you@company.com"
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-[#4272FF] focus:bg-white focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-[#4272FF] focus:bg-white focus:outline-none disabled:opacity-60"
             />
           </div>
 
@@ -221,21 +264,47 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
               id="contact-msg"
               rows={3}
               required
+              disabled={status === 'sending'}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Tell me about the role or project..."
-              className="mt-1 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-[#4272FF] focus:bg-white focus:outline-none"
+              className="mt-1 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-[#4272FF] focus:bg-white focus:outline-none disabled:opacity-60"
             />
           </div>
 
-          <MagneticButton variant="primary" type="submit" className="w-full">
-            <Send className="h-4 w-4" />
-            <span>Send Message</span>
+          <MagneticButton
+            variant="primary"
+            type="submit"
+            className={`w-full ${status === 'sending' ? 'opacity-75 pointer-events-none' : ''}`}
+          >
+            {status === 'sending' ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Sending...</span>
+              </>
+            ) : (
+              <>
+                <Send className="h-4 w-4" />
+                <span>Send Message</span>
+              </>
+            )}
           </MagneticButton>
 
-          {sentNotice && (
-            <div className="rounded-xl border border-[#4272FF]/30 bg-[#4272FF]/10 px-3 py-2 text-center text-xs font-medium text-[#1D4ED8]">
-              Mail client opened for {PROFILE.email}.
+          {status === 'sent' && (
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-50 px-3 py-2 text-center text-xs font-semibold text-emerald-800">
+              Message delivered directly to {PROFILE.email}!
+            </div>
+          )}
+
+          {status === 'error' && (
+            <div className="rounded-xl border border-[#FF7E42]/45 bg-[#FF7E42]/10 px-3 py-2 text-center text-xs font-medium text-[#C2410C]">
+              {errorText}{' '}
+              <a
+                href={`mailto:${PROFILE.email}`}
+                className="underline font-bold"
+              >
+                Email directly
+              </a>
             </div>
           )}
         </form>
