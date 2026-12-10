@@ -51,6 +51,7 @@ export const PROFILE = {
   roleHeadline: 'Data Science & Cloud Data Engineer',
   location: 'Hyderabad, Telangana',
   email: 'lavanadduri12@gmail.com',
+  web3formsKey: '',
   phone: '7386711211',
   phoneFormatted: '+91 73867 11211',
   linkedinUrl:

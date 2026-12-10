@@ -26,7 +26,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
   const [senderEmail, setSenderEmail] = useState('');
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
-  const [errorText, setErrorText] = useState('');
+  const [statusText, setStatusText] = useState('');
 
   const copyValue = async (text: string, field: 'email' | 'phone') => {
     try {
@@ -43,50 +43,74 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
     if (status === 'sending') return;
 
     setStatus('sending');
-    setErrorText('');
+    setStatusText('');
 
     try {
-      const response = await fetch(
-        `https://formsubmit.co/ajax/${encodeURIComponent(PROFILE.email)}`,
-        {
+      if (PROFILE.web3formsKey) {
+        const res = await fetch('https://api.web3forms.com/submit', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
           },
           body: JSON.stringify({
+            access_key: PROFILE.web3formsKey,
             name: senderName.trim(),
             email: senderEmail.trim(),
-            _replyto: senderEmail.trim(),
+            subject: `Portfolio Message from ${senderName.trim() || 'Visitor'}`,
             message: message.trim(),
-            _subject: `Portfolio Message from ${senderName.trim() || 'Visitor'}`,
-            _template: 'table',
-            _captcha: 'false',
           }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || 'Unable to send message right now.');
         }
-      );
+        setStatus('sent');
+        setStatusText(`Delivered instantly to ${PROFILE.email}!`);
+      } else {
+        const response = await fetch(
+          `https://formsubmit.co/ajax/${encodeURIComponent(PROFILE.email)}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              name: senderName.trim(),
+              email: senderEmail.trim(),
+              _replyto: senderEmail.trim(),
+              message: message.trim(),
+              _subject: `Portfolio Message from ${senderName.trim() || 'Visitor'}`,
+              _template: 'table',
+              _captcha: 'false',
+            }),
+          }
+        );
 
-      const data = await response.json();
-      if (!response.ok || data.success === 'false' || data.success === false) {
-        const msg = String(data.message || '');
-        if (msg.toLowerCase().includes('activat')) {
-          setStatus('sent');
-          setErrorText(
-            `One-time activation email sent to ${PROFILE.email}. Click "Activate Form" in your Gmail inbox to start receiving all messages directly!`
-          );
-          return;
+        const data = await response.json();
+        if (!response.ok || data.success === 'false' || data.success === false) {
+          const msg = String(data.message || '');
+          if (msg.toLowerCase().includes('activat')) {
+            setStatus('sent');
+            setStatusText(
+              `One-time activation email sent to ${PROFILE.email} (check Spam/Promotions if not in Inbox) and click "Activate Form".`
+            );
+            return;
+          }
+          throw new Error(msg || 'Unable to send message right now.');
         }
-        throw new Error(msg || 'Unable to send message right now.');
+        setStatus('sent');
+        setStatusText(`Message sent to ${PROFILE.email}!`);
       }
 
-      setStatus('sent');
       setSenderName('');
       setSenderEmail('');
       setMessage('');
       window.setTimeout(() => setStatus('idle'), 5000);
     } catch (err) {
       setStatus('error');
-      setErrorText(
+      setStatusText(
         err instanceof Error
           ? err.message
           : 'Network error. Please email directly.'
@@ -119,8 +143,8 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
 
           <div className="flex flex-wrap items-center gap-3">
             <MagneticButton variant="primary" href={`mailto:${PROFILE.email}`}>
-              <Mail className="h-4 w-4" />
-              <span>{PROFILE.email}</span>
+              <Mail className="h-4 w-4 shrink-0" />
+              <span className="break-all">{PROFILE.email}</span>
             </MagneticButton>
 
             <motion.button
@@ -301,13 +325,13 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
 
           {status === 'sent' && (
             <div className="rounded-xl border border-emerald-500/35 bg-emerald-50 px-3 py-2 text-center text-xs font-semibold text-emerald-800">
-              {errorText || `Message delivered directly to ${PROFILE.email}!`}
+              {statusText}
             </div>
           )}
 
           {status === 'error' && (
             <div className="rounded-xl border border-[#FF7E42]/45 bg-[#FF7E42]/10 px-3 py-2 text-center text-xs font-medium text-[#C2410C]">
-              {errorText}{' '}
+              {statusText}{' '}
               <a
                 href={`mailto:${PROFILE.email}`}
                 className="underline font-bold"
@@ -319,7 +343,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
         </form>
       </div>
 
-      <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-slate-200 pt-4 sm:flex-row">
+      <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-slate-200 pt-4 pb-6 md:pb-0 sm:flex-row">
         <div className="text-xs text-slate-500">
           © 2026 {PROFILE.name} · Hyderabad, Telangana
         </div>
@@ -329,7 +353,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
           onClick={onBackToTop}
           className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-[#4272FF] hover:text-[#4272FF]"
         >
-          <span>Back to Slide 01</span>
+          <span>Back to Top</span>
           <ArrowUp className="h-3.5 w-3.5" />
         </motion.button>
       </div>

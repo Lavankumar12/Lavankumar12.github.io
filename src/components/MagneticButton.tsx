@@ -72,16 +72,27 @@ export const MagneticButton: React.FC<MagneticButtonProps> = ({
     </motion.div>
   );
 
+  const isFullWidth = className.includes('w-full');
+
   if (href) {
     return (
-      <a href={href} target={target} rel={rel} className="inline-block">
+      <a
+        href={href}
+        target={target}
+        rel={rel}
+        className={isFullWidth ? 'block w-full' : 'inline-block'}
+      >
         {inner}
       </a>
     );
   }
 
   return (
-    <button type={type} onClick={onClick} className="inline-block">
+    <button
+      type={type}
+      onClick={onClick}
+      className={isFullWidth ? 'block w-full' : 'inline-block'}
+    >
       {inner}
     </button>
   );

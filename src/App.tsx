@@ -225,7 +225,7 @@ export function App() {
       ) : (
         /* Mobile: Smooth Scrollable Vertical Layout with Sticky Bottom Quick-Nav */
         <>
-          <main className="relative z-10 pt-16 pb-24 space-y-4">
+          <main className="relative z-10 pt-16 pb-28 space-y-4">
             <HeroSection
               onExploreWork={() => goToSlide(3)}
               onContact={() => goToSlide(5)}
