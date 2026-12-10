@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, useScroll, useTransform } from 'framer-motion';
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
 import { Navbar } from './components/Navbar';
+import { ParallaxSlide } from './components/ParallaxSlide';
 import { HeroSection } from './components/HeroSection';
 import { AboutSection } from './components/AboutSection';
 import { TechConstellation } from './components/TechConstellation';
@@ -24,9 +25,14 @@ export function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
   const [activeSlide, setActiveSlide] = useState(0);
-  const [direction, setDirection] = useState(1);
-  const lockUntilRef = useRef(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const reducedMotion = usePrefersReducedMotion();
+
+  // Subtle background dot-grid parallax linked to the vertical snap scroll container
+  const { scrollYProgress } = useScroll({
+    container: isSlideMode ? scrollContainerRef : undefined,
+  });
+  const bgParallaxY = useTransform(scrollYProgress, [0, 1], ['0%', '-8%']);
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px)');
@@ -39,14 +45,15 @@ export function App() {
   const goToSlide = useCallback(
     (targetIdx: number) => {
       const clamped = Math.max(0, Math.min(SLIDES.length - 1, targetIdx));
+      setActiveSlide(clamped);
+
       if (isSlideMode) {
-        setActiveSlide((prev) => {
-          if (prev === clamped) return prev;
-          setDirection(clamped > prev ? 1 : -1);
-          return clamped;
+        const slideEl = document.getElementById(`slide-${SLIDES[clamped].id}`);
+        slideEl?.scrollIntoView({
+          behavior: reducedMotion ? 'auto' : 'smooth',
+          block: 'start',
         });
       } else {
-        setActiveSlide(clamped);
         const el = document.getElementById(SLIDES[clamped].id);
         el?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
       }
@@ -54,26 +61,31 @@ export function App() {
     [isSlideMode, reducedMotion]
   );
 
-  // Wheel & Keyboard Slide Deck Navigation for PC & Tablet
+  // Sync activeSlide indicator with scroll-snap position on PC & Tablet
   useEffect(() => {
     if (!isSlideMode) return;
+    const container = scrollContainerRef.current;
+    if (!container) return;
 
-    const onWheel = (e: WheelEvent) => {
-      // Allow scrolling inside open modal overlays
-      if (document.querySelector('[data-modal-open="true"]')) return;
-      if (Math.abs(e.deltaY) < 20) return;
+    const observers: IntersectionObserver[] = [];
+    SLIDES.forEach((s, idx) => {
+      const el = document.getElementById(`slide-${s.id}`);
+      if (!el) return;
+      const obs = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting) setActiveSlide(idx);
+        },
+        { root: container, threshold: 0.55 }
+      );
+      obs.observe(el);
+      observers.push(obs);
+    });
+    return () => observers.forEach((o) => o.disconnect());
+  }, [isSlideMode]);
 
-      const now = Date.now();
-      if (now < lockUntilRef.current) return;
-      lockUntilRef.current = now + 620;
-
-      if (e.deltaY > 0) {
-        goToSlide(activeSlide + 1);
-      } else {
-        goToSlide(activeSlide - 1);
-      }
-    };
-
+  // Keyboard navigation for PC & Tablet
+  useEffect(() => {
+    if (!isSlideMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (document.querySelector('[data-modal-open="true"]')) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -87,16 +99,11 @@ export function App() {
         goToSlide(activeSlide - 1);
       }
     };
-
-    window.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('keydown', onKeyDown);
-    };
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [isSlideMode, activeSlide, goToSlide]);
 
-  // Mobile scroll spy to keep top navbar active pill accurate
+  // Mobile scroll spy
   useEffect(() => {
     if (isSlideMode) return;
     const observers: IntersectionObserver[] = [];
@@ -115,74 +122,57 @@ export function App() {
     return () => observers.forEach((o) => o.disconnect());
   }, [isSlideMode]);
 
-  const renderSlide = (idx: number) => {
-    switch (idx) {
-      case 0:
-        return (
-          <HeroSection
-            onExploreWork={() => goToSlide(3)}
-            onContact={() => goToSlide(5)}
-          />
-        );
-      case 1:
-        return <AboutSection />;
-      case 2:
-        return <TechConstellation />;
-      case 3:
-        return <ProjectsSection />;
-      case 4:
-        return <ExperienceSection />;
-      case 5:
-      default:
-        return <ContactSection onBackToTop={() => goToSlide(0)} />;
-    }
-  };
-
   return (
     <div className="relative min-h-screen bg-[#F8FAFC] text-slate-900">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 light-canvas-bg"
       />
-      <div
+      <motion.div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 dot-grid-light"
+        style={reducedMotion ? undefined : { y: bgParallaxY }}
+        className="pointer-events-none fixed inset-0 z-0 dot-grid-light will-change-transform"
       />
 
       <Navbar onNavigate={goToSlide} activeSlide={activeSlide} />
 
       {isSlideMode ? (
-        /* PC & Tablet: Full-Viewport Slide Deck Stage */
-        <main className="relative z-10 h-[100dvh] w-full overflow-hidden pt-16 pb-16">
-          <AnimatePresence mode="wait" custom={direction}>
-            <motion.div
-              key={SLIDES[activeSlide].id}
-              custom={direction}
-              initial={
-                reducedMotion
-                  ? false
-                  : {
-                      opacity: 0,
-                      y: direction > 0 ? 48 : -48,
-                      scale: 0.985,
-                    }
-              }
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={
-                reducedMotion
-                  ? undefined
-                  : {
-                      opacity: 0,
-                      y: direction > 0 ? -48 : 48,
-                      scale: 0.985,
-                    }
-              }
-              transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-              className="flex h-full w-full items-center overflow-y-auto"
+        /* PC & Tablet: Vertical Full-Page Scroll Snap + Parallax Scroll Transition */
+        <>
+          <main
+            ref={scrollContainerRef}
+            className="relative z-10 h-[100dvh] w-full overflow-y-auto snap-y snap-mandatory scroll-smooth"
+          >
+            <ParallaxSlide id="hero" scrollContainerRef={scrollContainerRef}>
+              <HeroSection
+                onExploreWork={() => goToSlide(3)}
+                onContact={() => goToSlide(5)}
+              />
+            </ParallaxSlide>
+
+            <ParallaxSlide id="about" scrollContainerRef={scrollContainerRef}>
+              <AboutSection />
+            </ParallaxSlide>
+
+            <ParallaxSlide id="skills" scrollContainerRef={scrollContainerRef}>
+              <TechConstellation />
+            </ParallaxSlide>
+
+            <ParallaxSlide id="projects" scrollContainerRef={scrollContainerRef}>
+              <ProjectsSection />
+            </ParallaxSlide>
+
+            <ParallaxSlide
+              id="experience"
+              scrollContainerRef={scrollContainerRef}
             >
-              {renderSlide(activeSlide)}
-            </motion.div>
-          </AnimatePresence>
+              <ExperienceSection />
+            </ParallaxSlide>
+
+            <ParallaxSlide id="contact" scrollContainerRef={scrollContainerRef}>
+              <ContactSection onBackToTop={() => goToSlide(0)} />
+            </ParallaxSlide>
+          </main>
 
           {/* Sticky Bottom Slide Controller Dock */}
           <div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-slate-200/90 bg-white/90 px-3 py-1.5 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.16)] backdrop-blur-xl">
@@ -231,7 +221,7 @@ export function App() {
               <ChevronDown className="h-4 w-4" />
             </motion.button>
           </div>
-        </main>
+        </>
       ) : (
         /* Mobile: Smooth Scrollable Vertical Layout with Sticky Bottom Quick-Nav */
         <>
